@@ -830,3 +830,165 @@ class TestNameConstraints:
 
         chain = self._server_verifier(ca, "foo.example.com").verify(leaf, [])
         assert chain == [leaf, ca]
+
+
+class TestSignatureCheckBudget:
+    validation_time = datetime.datetime.fromisoformat(
+        "2025-01-01T00:00:00+00:00"
+    )
+    not_valid_before = datetime.datetime(2024, 1, 1)
+    not_valid_after = datetime.datetime(2026, 1, 1)
+
+    @staticmethod
+    def _name(common_name: str) -> x509.Name:
+        return x509.Name(
+            [x509.NameAttribute(NameOID.COMMON_NAME, common_name)]
+        )
+
+    def _ca(
+        self,
+        subject: x509.Name,
+        issuer: x509.Name,
+        key: ec.EllipticCurvePrivateKey,
+        signing_key: ec.EllipticCurvePrivateKey,
+    ) -> x509.Certificate:
+        return (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(self.not_valid_before)
+            .not_valid_after(self.not_valid_after)
+            .add_extension(
+                x509.BasicConstraints(ca=True, path_length=None),
+                critical=True,
+            )
+            .add_extension(
+                x509.KeyUsage(
+                    digital_signature=False,
+                    content_commitment=False,
+                    key_encipherment=False,
+                    data_encipherment=False,
+                    key_agreement=False,
+                    key_cert_sign=True,
+                    crl_sign=True,
+                    encipher_only=False,
+                    decipher_only=False,
+                ),
+                critical=True,
+            )
+            .add_extension(
+                x509.SubjectKeyIdentifier.from_public_key(key.public_key()),
+                critical=False,
+            )
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                    signing_key.public_key()
+                ),
+                critical=False,
+            )
+            .sign(signing_key, hashes.SHA256())
+        )
+
+    def _leaf(
+        self, issuer: x509.Name, signing_key: ec.EllipticCurvePrivateKey
+    ) -> x509.Certificate:
+        leaf_key = ec.generate_private_key(ec.SECP256R1())
+        return (
+            x509.CertificateBuilder()
+            .subject_name(self._name("Signature Budget Leaf"))
+            .issuer_name(issuer)
+            .public_key(leaf_key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(self.not_valid_before)
+            .not_valid_after(self.not_valid_after)
+            .add_extension(
+                x509.SubjectAlternativeName([DNSName("example.com")]),
+                critical=False,
+            )
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                    signing_key.public_key()
+                ),
+                critical=False,
+            )
+            .sign(signing_key, hashes.SHA256())
+        )
+
+    def _root(self) -> Tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
+        root_key = ec.generate_private_key(ec.SECP256R1())
+        root_name = self._name("Signature Budget Root")
+        root = self._ca(root_name, root_name, root_key, root_key)
+        return root, root_key
+
+    def _verifiers(self, root: x509.Certificate):
+        builder = PolicyBuilder().store(Store([root]))
+        builder = builder.time(self.validation_time)
+        return (
+            builder.build_client_verifier(),
+            builder.build_server_verifier(DNSName("example.com")),
+        )
+
+    def test_looping_intermediates_exhaust_budget(self):
+        # Every intermediate is a self-issued CA sharing a single name and
+        # key, so each one validly issues the leaf and every intermediate
+        # (itself included). None of them chains to the trusted root, so an
+        # unbounded search performs 3 + 3**2 + ... + 3**9 signature
+        # verifications before giving up at the maximum chain depth.
+        root, _ = self._root()
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = self._name("Looping CA")
+        intermediates = [self._ca(name, name, key, key) for _ in range(3)]
+        leaf = self._leaf(name, key)
+
+        for verifier in self._verifiers(root):
+            with pytest.raises(
+                VerificationError,
+                match="Exceeded maximum signature check limit",
+            ):
+                verifier.verify(leaf, intermediates)
+
+    def test_colliding_issuer_names_exhaust_budget(self):
+        # Untrusted intermediates whose subject collides with the leaf's
+        # issuer, none of which actually signed the leaf: each one costs a
+        # (failing) signature verification.
+        root, root_key = self._root()
+        decoy_key = ec.generate_private_key(ec.SECP256R1())
+        leaf_issuer_key = ec.generate_private_key(ec.SECP256R1())
+        name = self._name("Colliding CA")
+        decoys = [
+            self._ca(name, root.subject, decoy_key, root_key)
+            for _ in range(200)
+        ]
+        leaf = self._leaf(name, leaf_issuer_key)
+
+        for verifier in self._verifiers(root):
+            with pytest.raises(
+                VerificationError,
+                match="Exceeded maximum signature check limit",
+            ):
+                verifier.verify(leaf, decoys)
+
+    def test_likely_issuer_tried_before_colliding_names(self):
+        # The legitimate intermediate comes after more colliding decoys
+        # than the signature budget allows; it must still be found, since
+        # its subjectKeyIdentifier matches the leaf's authorityKeyIdentifier.
+        root, root_key = self._root()
+        decoy_key = ec.generate_private_key(ec.SECP256R1())
+        intermediate_key = ec.generate_private_key(ec.SECP256R1())
+        name = self._name("Colliding CA")
+        decoys = [
+            self._ca(name, root.subject, decoy_key, root_key)
+            for _ in range(200)
+        ]
+        intermediate = self._ca(name, root.subject, intermediate_key, root_key)
+        leaf = self._leaf(name, intermediate_key)
+
+        client_verifier, server_verifier = self._verifiers(root)
+        verified_client = client_verifier.verify(
+            leaf, decoys + [intermediate]
+        )
+        assert verified_client.chain == [leaf, intermediate, root]
+        chain = server_verifier.verify(leaf, decoys + [intermediate])
+        assert chain == [leaf, intermediate, root]
