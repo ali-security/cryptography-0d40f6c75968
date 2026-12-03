@@ -860,6 +860,212 @@ class TestPKCS7SignatureBuilder:
         )
 
 
+# OpenSSL's regression vector for CVE-2026-45447 (GHSA-537c-gmf6-5ccf),
+# test/smime-eml/pkcs7-empty-digest-set.eml: an S/MIME message whose detached
+# SignedData carries an empty digestAlgorithms SET.
+_PKCS7_EMPTY_DIGEST_SET_SMIME = (
+    b"MIME-Version: 1.0\n"
+    b"Content-Type: multipart/signed; "
+    b'protocol="application/x-pkcs7-signature"; micalg="sha-256"; '
+    b'boundary="----E0314CC5D732C92AE2D7A3BACDCDCFCE"\n'
+    b"\n"
+    b"This is an S/MIME signed message\n"
+    b"\n"
+    b"------E0314CC5D732C92AE2D7A3BACDCDCFCE\n"
+    b"This is the content to be signed.\n"
+    b"\n"
+    b"------E0314CC5D732C92AE2D7A3BACDCDCFCE\n"
+    b'Content-Type: application/x-pkcs7-signature; name="smime.p7s"\n'
+    b"Content-Transfer-Encoding: base64\n"
+    b'Content-Disposition: attachment; filename="smime.p7s"\n'
+    b"\n"
+    b"MIIFWgYJKoZIhvcNAQcCoIIFSzCCBUcCAQExADALBgkqhkiG9w0BBwGgggLuMIIC\n"
+    b"6jCCAdKgAwIBAgIUL5E46FxyhsT7C3G1NS27OtR7XAowDQYJKoZIhvcNAQELBQAw\n"
+    b"FTETMBEGA1UEAwwKUG9DIFNpZ25lcjAeFw0yNjA1MDgxMDIwNDhaFw0yNzA1MDgx\n"
+    b"MDIwNDhaMBUxEzARBgNVBAMMClBvQyBTaWduZXIwggEiMA0GCSqGSIb3DQEBAQUA\n"
+    b"A4IBDwAwggEKAoIBAQDSSu/gupmIlclvmTMHiqOrCqmB8NRTjAMoI//MPJrnFXYp\n"
+    b"FjDPMk7Y/kCcHztudaIvADkowaFtOm4oMinQFhjwCNCo5K5WrrlAitnpcd5QH2nA\n"
+    b"iVZXjjohQUJEd7n33AGqTwo5EGaCK+alAZL7tA7bdhNi/aZ33L3bUNYqoHbXiNsE\n"
+    b"u1tj8frLfIjduOt0TMPSOrrFjjEsrL3T3tg+HmxpalDHz7E6o9zJu0wlk8bcR2Xk\n"
+    b"mpX8RdYCu7K9m39N1F2WKa9WJh24NQLpWRfwD213jaIFK2EXy/XHePDUeiMYtVOV\n"
+    b"oovCSmY7OqowupA7J+4dcsnRjFqgZECctHhAfk+PAgMBAAGjMjAwMB0GA1UdDgQW\n"
+    b"BBRZlupXNYq4fny0SE76sr/CdQ2DUTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3\n"
+    b"DQEBCwUAA4IBAQANOlttTWVz620JNTrPzhiR4x9+5UiF4GSqv8BRJQFj3Xh7fsUp\n"
+    b"+3GDs9M27f4FVh3utJsjt7Sa9ZWLpBVdgjGBwGLAtPsoYMjhnUgZTUvwEk5+aXyv\n"
+    b"zJxn4I7mMbDhlNCMHcVtGdtA+2UOEuvdGfuEilpzPsV8DzM1K3xU5bSWoo0BRFKK\n"
+    b"srHkyEfxCFPAQOcX80ZbMO6zdcXeJjC6mQXGqy2aqeQob0vuSZJ7QHZBlRjY5YHR\n"
+    b"wWlIqG8G3Eist16iTqdX2PQFZT1/QAEQ/LnXARTUUjUroccdci8YNASoeHDpcjRL\n"
+    b"MBrN+QBNZVt5qLhDogwZb2ZwqKfZ8Aqg3oAkMYICPzCCAjsCAQEwLTAVMRMwEQYD\n"
+    b"VQQDDApQb0MgU2lnbmVyAhQvkTjoXHKGxPsLcbU1Lbs61HtcCjANBglghkgBZQME\n"
+    b"AgEFAKCB5DAYBgkqhkiG9w0BCQMxCwYJKoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEP\n"
+    b"Fw0yNjA1MDgxMDIwNDhaMC8GCSqGSIb3DQEJBDEiBCAvyoHfycLqb8UzVPizy1uA\n"
+    b"o3h7tza3HebeiJaSnpIJHzB5BgkqhkiG9w0BCQ8xbDBqMAsGCWCGSAFlAwQBKjAL\n"
+    b"BglghkgBZQMEARYwCwYJYIZIAWUDBAECMAoGCCqGSIb3DQMHMA4GCCqGSIb3DQMC\n"
+    b"AgIAgDANBggqhkiG9w0DAgIBQDAHBgUrDgMCBzANBggqhkiG9w0DAgIBKDANBgkq\n"
+    b"hkiG9w0BAQEFAASCAQBIpl7U2j4YiU1vdZHyx2dCK41ZahtTVOB4RVJcrmopgans\n"
+    b"fICdkSTfb0dVqc13++bYn4i1b2R2os5YIkoGxdrM5aZB7KF9r1xwgrendTF4/BwP\n"
+    b"gQq2khNtKebv9Yr0kOPynFIsgx5BHk99wrzfwidJUFuJJgQ9W0YOf7EGkbnZvPT+\n"
+    b"hV0aeLmJAb5jjWhbDciqUjR3O23JQhzVj4U3vo2TeN7VYmNJsX+fA4sZzIbYSei9\n"
+    b"ps7GZruiRcKgqgUj1l8HjIGMHqd9lccchk/BYyAGxAbgGisntvfJdPZO09wG8rHh\n"
+    b"eS6FYkkXAKBO49WbhE9aVLJH0zgA6gTfyEvOOOS1\n"
+    b"\n"
+    b"------E0314CC5D732C92AE2D7A3BACDCDCFCE--\n"
+)
+
+# 1.2.840.113549.1.7.2 (signedData) as an ASN.1 DER encoded OID
+_PKCS7_SIGNED_DATA_OID = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x02"
+
+
+def _der_read_tlv(data: bytes, offset: int) -> typing.Tuple[int, int, int]:
+    # Returns the tag of the DER TLV at ``offset`` along with the offsets at
+    # which its contents start and end.
+    tag = data[offset]
+    length = data[offset + 1]
+    offset += 2
+    if length & 0x80:
+        num_length_bytes = length & 0x7F
+        length = int.from_bytes(
+            data[offset : offset + num_length_bytes], byteorder="big"
+        )
+        offset += num_length_bytes
+    return tag, offset, offset + length
+
+
+def _der_split(tlv: bytes) -> typing.Tuple[int, typing.List[bytes]]:
+    # Splits a constructed DER TLV into its tag and its child TLVs.
+    tag, offset, end = _der_read_tlv(tlv, 0)
+    assert end == len(tlv)
+    children = []
+    while offset < end:
+        _, _, child_end = _der_read_tlv(tlv, offset)
+        children.append(tlv[offset:child_end])
+        offset = child_end
+    assert offset == end
+    return tag, children
+
+
+def _der_encode_tlv(tag: int, contents: bytes) -> bytes:
+    length = len(contents)
+    if length < 0x80:
+        encoded_length = bytes([length])
+    else:
+        length_bytes = length.to_bytes(
+            (length.bit_length() + 7) // 8, byteorder="big"
+        )
+        encoded_length = bytes([0x80 | len(length_bytes)]) + length_bytes
+    return bytes([tag]) + encoded_length + contents
+
+
+def _pkcs7_signed_data_fields(p7: bytes) -> typing.List[bytes]:
+    # ContentInfo ::= SEQUENCE {
+    #     contentType OBJECT IDENTIFIER,
+    #     content [0] EXPLICIT SignedData }
+    tag, (content_type, content) = _der_split(p7)
+    assert tag == 0x30
+    assert content_type == _PKCS7_SIGNED_DATA_OID
+    tag, (signed_data,) = _der_split(content)
+    assert tag == 0xA0
+    # SignedData ::= SEQUENCE {
+    #     version INTEGER,
+    #     digestAlgorithms SET OF DigestAlgorithmIdentifier,
+    #     contentInfo ContentInfo,
+    #     certificates [0] IMPLICIT Certificates OPTIONAL,
+    #     ... }
+    tag, fields = _der_split(signed_data)
+    assert tag == 0x30
+    return fields
+
+
+def _pkcs7_with_empty_digest_algorithms(p7: bytes) -> bytes:
+    version, digest_algorithms, *rest = _pkcs7_signed_data_fields(p7)
+    # A non-empty SET OF DigestAlgorithmIdentifier
+    assert digest_algorithms[0] == 0x31
+    assert len(digest_algorithms) > 2
+    signed_data = _der_encode_tlv(0x30, version + b"\x31\x00" + b"".join(rest))
+    return _der_encode_tlv(
+        0x30, _PKCS7_SIGNED_DATA_OID + _der_encode_tlv(0xA0, signed_data)
+    )
+
+
+# CVE-2026-45447 (GHSA-537c-gmf6-5ccf): when a SignedData's digestAlgorithms
+# is an empty SET, a vulnerable PKCS7_verify() frees the caller-owned BIO
+# holding the detached content, so the caller's own free of it afterwards is a
+# use-after-free / double free that takes the interpreter down. A fixed
+# OpenSSL rejects the signature and leaves the caller's BIO alone. These tests
+# crash a vulnerable OpenSSL, so they only run on 3.5.x releases that carry
+# the fix (3.5.7 and later), which is what the wheels bundle.
+@pytest.mark.supported(
+    only_if=lambda backend: backend.pkcs7_supported()
+    and 0x30500070 <= backend.openssl_version_number() < 0x30600000,
+    skip_message="Requires OpenSSL 3.5.7 or a later 3.5.x release (fixed "
+    "for CVE-2026-45447)",
+)
+class TestPKCS7VerifyEmptyDigestAlgorithms:
+    def test_verify_openssl_empty_digest_set_vector(self, backend):
+        message = email.parser.BytesParser().parsebytes(
+            _PKCS7_EMPTY_DIGEST_SET_SMIME
+        )
+        payload = message.get_payload()
+        assert isinstance(payload, list)
+        assert isinstance(payload[1], email.message.Message)
+        p7 = payload[1].get_payload(decode=True)
+        assert isinstance(p7, bytes)
+        fields = _pkcs7_signed_data_fields(p7)
+        # The vector's digestAlgorithms is an empty SET
+        assert fields[1] == b"\x31\x00"
+        tag, (cert_der,) = _der_split(fields[3])
+        assert tag == 0xA0
+        # The signer's certificate has to verify for PKCS7_verify() to go on
+        # to read the detached content through the caller's BIO. Once the
+        # vector's certificate expires (2027-05-08) verification stops
+        # earlier; test_verify_empty_digest_algorithms_detached keeps
+        # covering the vulnerable path with a non-expiring certificate.
+        cert = x509.load_der_x509_certificate(cert_der)
+        with pytest.raises(exceptions.InternalError):
+            test_support.pkcs7_verify(
+                serialization.Encoding.SMIME,
+                _PKCS7_EMPTY_DIGEST_SET_SMIME,
+                b"This is the content to be signed.\r\n",
+                [cert],
+                [],
+            )
+
+    def test_verify_empty_digest_algorithms_detached(self, backend):
+        data = b"hello world"
+        cert, key = _load_cert_key()
+        options = [pkcs7.PKCS7Options.DetachedSignature]
+        sig = (
+            pkcs7.PKCS7SignatureBuilder()
+            .set_data(data)
+            .add_signer(cert, key, hashes.SHA256())
+            .sign(serialization.Encoding.DER, options)
+        )
+        # The untouched signature verifies, so the signer's certificate
+        # chains to the store and PKCS7_verify() reads the detached content
+        # through the caller's BIO.
+        test_support.pkcs7_verify(
+            serialization.Encoding.DER, sig, data, [cert], options
+        )
+
+        malformed = _pkcs7_with_empty_digest_algorithms(sig)
+        assert _pkcs7_signed_data_fields(malformed)[1] == b"\x31\x00"
+        for _ in range(3):
+            with pytest.raises(exceptions.InternalError):
+                test_support.pkcs7_verify(
+                    serialization.Encoding.DER,
+                    malformed,
+                    data,
+                    [cert],
+                    options,
+                )
+
+        # The caller's BIO was neither freed early nor freed twice, so
+        # verification keeps working afterwards.
+        test_support.pkcs7_verify(
+            serialization.Encoding.DER, sig, data, [cert], options
+        )
+
+
 def _load_rsa_cert_key():
     key = load_vectors_from_file(
         os.path.join("x509", "custom", "ca", "rsa_key.pem"),
