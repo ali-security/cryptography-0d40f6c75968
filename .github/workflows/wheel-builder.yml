@@ -6,18 +6,7 @@ on:
     inputs:
       version:
         description: The version to build
-  # Do not add any non-tag push events without updating pypi-publish.yml. If
-  # you do, it'll upload wheels to PyPI.
-  push:
-    tags:
-      - '*.*'
-      - '*.*.*'
-  pull_request:
-    paths:
-      - .github/workflows/wheel-builder.yml
-      - .github/requirements/**
-      - pyproject.toml
-      - vectors/pyproject.toml
+  # seal: push (tags) / pull_request triggers removed; the fork dispatches this workflow
 
 env:
   BUILD_REQUIREMENTS_PATH: .github/requirements/build-requirements.txt
@@ -25,7 +14,8 @@ env:
 
 jobs:
   sdist:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # seal: ubuntu-latest is now 26.04
+    timeout-minutes: 15  # seal: cap job runtime
     name: sdists
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -70,38 +60,43 @@ jobs:
           - { VERSION: "cp311-cp311", ABI_VERSION: 'py311' }
           - { VERSION: "cp314-cp314t" }
           - { VERSION: "pp311-pypy311_pp73" }
+        # seal: containers pinned by digest to the 2026-02-06 weekly builds, the ones that built the
+        # public 46.0.5 wheels (OpenSSL 3.5.5 in /opt/pyca/cryptography/openssl); the moving tags now
+        # ship OpenSSL 4.x, which openssl-sys 0.9.110 in Cargo.lock refuses. The "Build OpenSSL
+        # 3.5.7" step below replaces that 3.5.5 (CVE-2026-45447).
         MANYLINUX:
-          - { NAME: "manylinux2014_x86_64", CONTAINER: "cryptography-manylinux2014:x86_64", RUNNER: "ubuntu-latest" }
-          - { NAME: "manylinux_2_28_x86_64", CONTAINER: "cryptography-manylinux_2_28:x86_64", RUNNER: "ubuntu-latest"}
-          - { NAME: "manylinux_2_34_x86_64", CONTAINER: "cryptography-manylinux_2_34:x86_64", RUNNER: "ubuntu-latest"}
-          - { NAME: "musllinux_1_2_x86_64", CONTAINER: "cryptography-musllinux_1_2:x86_64", RUNNER: "ubuntu-latest"}
+          - { NAME: "manylinux2014_x86_64", CONTAINER: "cryptography-manylinux2014@sha256:5d1eb71685f20ef474a165b90ccf1616303a027e6011fc8d5bbaf822aa24dfa9", RUNNER: "ubuntu-latest" }
+          - { NAME: "manylinux_2_28_x86_64", CONTAINER: "cryptography-manylinux_2_28@sha256:d16d00cb5f2ee4963f40f27f5b2996e3adf4b39584d4689960dde42f41a38ae5", RUNNER: "ubuntu-latest"}
+          - { NAME: "manylinux_2_34_x86_64", CONTAINER: "cryptography-manylinux_2_34@sha256:a5676bdc21e40d859e5dd96dfa1061d32b15e8a02759a5454cc176b14ec761c0", RUNNER: "ubuntu-latest"}
+          - { NAME: "musllinux_1_2_x86_64", CONTAINER: "cryptography-musllinux_1_2@sha256:ebcc574dd7d6de1be0076045a11fe3a443b0b6d333e673faefbb2b77de8749fa", RUNNER: "ubuntu-latest"}
 
-          - { NAME: "manylinux2014_aarch64", CONTAINER: "cryptography-manylinux2014_aarch64", RUNNER: "ubuntu-24.04-arm" }
-          - { NAME: "manylinux_2_28_aarch64", CONTAINER: "cryptography-manylinux_2_28:aarch64", RUNNER: "ubuntu-24.04-arm" }
-          - { NAME: "manylinux_2_34_aarch64", CONTAINER: "cryptography-manylinux_2_34:aarch64", RUNNER: "ubuntu-24.04-arm" }
-          - { NAME: "musllinux_1_2_aarch64", CONTAINER: "cryptography-musllinux_1_2:aarch64", RUNNER: "ubuntu-24.04-arm" }
+          - { NAME: "manylinux2014_aarch64", CONTAINER: "cryptography-manylinux2014_aarch64@sha256:14d0db524b9ccb732f3b843aecffded4d40ebe0a87fdfe7468a8707e15a48584", RUNNER: "ubuntu-24.04-arm" }
+          - { NAME: "manylinux_2_28_aarch64", CONTAINER: "cryptography-manylinux_2_28@sha256:7c93e2359be1a6bd82d357f2042d1a52be1ed39f01cd3c986275b2e9134646d3", RUNNER: "ubuntu-24.04-arm" }
+          - { NAME: "manylinux_2_34_aarch64", CONTAINER: "cryptography-manylinux_2_34@sha256:30b2b9bcfa68a1f33fd4d5e602b53d9f1bb72d08dd524c5e7bc9689b4fcfcc96", RUNNER: "ubuntu-24.04-arm" }
+          - { NAME: "musllinux_1_2_aarch64", CONTAINER: "cryptography-musllinux_1_2@sha256:c54a4d03e8452b3a373da8c415c9a111978822c9dbaa37a429c6a6a89532befa", RUNNER: "ubuntu-24.04-arm" }
 
-          - { NAME: "manylinux_2_31_armv7l", CONTAINER: "cryptography-manylinux_2_31:armv7l", RUNNER: "ubuntu-24.04-arm" }
+          - { NAME: "manylinux_2_31_armv7l", CONTAINER: "cryptography-manylinux_2_31@sha256:b27c4e89a1ba102dd99b1e42753ee908a5fb90eb3987f2887aa2aae4cfe4234d", RUNNER: "ubuntu-24.04-arm" }
 
-          - { NAME: "manylinux_2_28_ppc64le", CONTAINER: "cryptography-manylinux_2_28:ppc64le", RUNNER: "ubuntu-24.04-ppc64le" }
-          - { NAME: "manylinux_2_34_ppc64le", CONTAINER: "cryptography-manylinux_2_34:ppc64le", RUNNER: "ubuntu-24.04-ppc64le" }
+          # seal: no ppc64le runner on fork; these two are built by the manylinux-ppc64le job (QEMU)
+          # - { NAME: "manylinux_2_28_ppc64le", CONTAINER: "cryptography-manylinux_2_28:ppc64le", RUNNER: "ubuntu-24.04-ppc64le" }
+          # - { NAME: "manylinux_2_34_ppc64le", CONTAINER: "cryptography-manylinux_2_34:ppc64le", RUNNER: "ubuntu-24.04-ppc64le" }
 
         exclude:
           # There are no readily available musllinux PyPy distributions
           - PYTHON: { VERSION: "pp311-pypy311_pp73" }
-            MANYLINUX: { NAME: "musllinux_1_2_x86_64", CONTAINER: "cryptography-musllinux_1_2:x86_64", RUNNER: "ubuntu-latest"}
+            MANYLINUX: { NAME: "musllinux_1_2_x86_64", CONTAINER: "cryptography-musllinux_1_2@sha256:ebcc574dd7d6de1be0076045a11fe3a443b0b6d333e673faefbb2b77de8749fa", RUNNER: "ubuntu-latest"}
           - PYTHON: { VERSION: "pp311-pypy311_pp73" }
-            MANYLINUX: { NAME: "musllinux_1_2_aarch64", CONTAINER: "cryptography-musllinux_1_2:aarch64", RUNNER: "ubuntu-24.04-arm" }
+            MANYLINUX: { NAME: "musllinux_1_2_aarch64", CONTAINER: "cryptography-musllinux_1_2@sha256:c54a4d03e8452b3a373da8c415c9a111978822c9dbaa37a429c6a6a89532befa", RUNNER: "ubuntu-24.04-arm" }
 
             # We also don't build pypy wheels for anything except the latest manylinux
           - PYTHON: { VERSION: "pp311-pypy311_pp73" }
-            MANYLINUX: { NAME: "manylinux2014_x86_64", CONTAINER: "cryptography-manylinux2014:x86_64", RUNNER: "ubuntu-latest"}
+            MANYLINUX: { NAME: "manylinux2014_x86_64", CONTAINER: "cryptography-manylinux2014@sha256:5d1eb71685f20ef474a165b90ccf1616303a027e6011fc8d5bbaf822aa24dfa9", RUNNER: "ubuntu-latest"}
           - PYTHON: { VERSION: "pp311-pypy311_pp73" }
-            MANYLINUX: { NAME: "manylinux2014_aarch64", CONTAINER: "cryptography-manylinux2014_aarch64", RUNNER: "ubuntu-24.04-arm" }
+            MANYLINUX: { NAME: "manylinux2014_aarch64", CONTAINER: "cryptography-manylinux2014_aarch64@sha256:14d0db524b9ccb732f3b843aecffded4d40ebe0a87fdfe7468a8707e15a48584", RUNNER: "ubuntu-24.04-arm" }
 
           # No PyPy on armv7l either
           - PYTHON: { VERSION: "pp311-pypy311_pp73" }
-            MANYLINUX: { NAME: "manylinux_2_31_armv7l", CONTAINER: "cryptography-manylinux_2_31:armv7l", RUNNER: "ubuntu-24.04-arm" }
+            MANYLINUX: { NAME: "manylinux_2_31_armv7l", CONTAINER: "cryptography-manylinux_2_31@sha256:b27c4e89a1ba102dd99b1e42753ee908a5fb90eb3987f2887aa2aae4cfe4234d", RUNNER: "ubuntu-24.04-arm" }
 
           # No PyPy on ppc64le
           - PYTHON: { VERSION: "pp311-pypy311_pp73" }
@@ -110,6 +105,7 @@ jobs:
             MANYLINUX: { NAME: "manylinux_2_28_ppc64le", CONTAINER: "cryptography-manylinux_2_28:ppc64le", RUNNER: "ubuntu-24.04-ppc64le" }
 
     name: "${{ matrix.PYTHON.VERSION }} for ${{ matrix.MANYLINUX.NAME }}"
+    timeout-minutes: 45  # seal: cap job runtime
     steps:
       - name: Ridiculous-er workaround for static node20
         run: |
@@ -131,7 +127,21 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             ${{ env.BUILD_REQUIREMENTS_PATH }}
+            .github/actions/seal-openssl/
           sparse-checkout-cone-mode: false
+
+      # seal: CVE-2026-45447 (GHSA-537c-gmf6-5ccf) - the image's OpenSSL 3.5.5 frees the caller's BIO
+      # in PKCS7_verify(); rebuild it as 3.5.7 with the image's own (pinned pyca/infra) build flags.
+      - name: Get pyca/infra OpenSSL build flags (seal)
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          repository: pyca/infra
+          # "openssl 3.5.5 (#734)" - the openssl-version.sh the pinned images were built from
+          ref: fc4690f293b7d23585e0579962622e550d154194
+          path: seal-pyca-infra
+          persist-credentials: false
+      - name: Build OpenSSL 3.5.7 (seal)
+        run: bash .github/actions/seal-openssl/install_openssl.sh seal-pyca-infra
 
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
@@ -155,7 +165,7 @@ jobs:
       - run: unzip wheelhouse/*.whl -d execstack.check
       - run: |
           results=$(readelf -lW execstack.check/cryptography/hazmat/bindings/*.so)
-          count=$(echo "$results" | grep -c 'GNU_STACK.*[R ][W ]E' || true)
+          count=$(echo "$results" | awk '/GNU_STACK.*[R ][W ]E/{n++} END{print n+0}')  # seal: awk count replaces grep -c with a masked exit status (same result)
           if [ "$count" -ne 0 ]; then
             exit 1
           else
@@ -167,15 +177,109 @@ jobs:
       - run: uv pip install cryptography --no-index -f wheelhouse/
       - run: |
           echo "from cryptography.hazmat.backends.openssl.backend import backend;print('Loaded: ' + backend.openssl_version_text());print('Linked Against: ' + backend._ffi.string(backend._lib.OPENSSL_VERSION_TEXT).decode('ascii'))" | uv run -
+      - name: Check the wheel bundles OpenSSL 3.5.7 or later 3.5.x (seal)
+        # seal: CVE-2026-45447 (GHSA-537c-gmf6-5ccf) is fixed in OpenSSL 3.5.7
+        run: |
+          echo "from cryptography.hazmat.backends.openssl.backend import backend;v=backend.openssl_version_number();assert 0x30500070 <= v < 0x30600000, backend.openssl_version_text()" | uv run -
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: "cryptography-${{ github.event.inputs.version }}-${{ matrix.MANYLINUX.NAME }}-${{ matrix.PYTHON.VERSION }}-${{ matrix.PYTHON.ABI_VERSION }}"
           path: wheelhouse/
 
+  # seal: upstream builds these on a native ubuntu-24.04-ppc64le runner the fork does not have;
+  # same pinned image and the same build/repair/execstack/smoketest commands, run under QEMU.
+  manylinux-ppc64le:
+    needs: [sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100  # seal: cap job runtime (was 50; now also compiles OpenSSL 3.5.7 under QEMU)
+    strategy:
+      fail-fast: false
+      matrix:
+        PYTHON:
+          - { VERSION: "cp311-cp311", ABI_VERSION: 'py38' }
+          - { VERSION: "cp311-cp311", ABI_VERSION: 'py311' }
+          - { VERSION: "cp314-cp314t" }
+        MANYLINUX:
+          - { NAME: "manylinux_2_28_ppc64le", CONTAINER: "cryptography-manylinux_2_28@sha256:3a6164f6cf927d58b3552d120c21945485e49972b8a7119147684eaf9a2380be" }
+          - { NAME: "manylinux_2_34_ppc64le", CONTAINER: "cryptography-manylinux_2_34@sha256:8aa8bee14dcf782b772e51f2b21e5ff9d136b11204639cf0a929dc95a05f7e3e" }
+    name: "${{ matrix.PYTHON.VERSION }} for ${{ matrix.MANYLINUX.NAME }} (QEMU)"
+    steps:
+      - name: Get build-requirements.txt from repository
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The tag to build or the tag received by the tag event
+          ref: ${{ github.event.inputs.version || github.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            ${{ env.BUILD_REQUIREMENTS_PATH }}
+            .github/actions/seal-openssl/
+          sparse-checkout-cone-mode: false
+
+      # seal: CVE-2026-45447 (GHSA-537c-gmf6-5ccf) - the image's OpenSSL 3.5.5 is rebuilt as 3.5.7 in
+      # the container below, with the image's own (pinned pyca/infra) build flags.
+      - name: Get pyca/infra OpenSSL build flags (seal)
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          repository: pyca/infra
+          # "openssl 3.5.5 (#734)" - the openssl-version.sh the pinned images were built from
+          ref: fc4690f293b7d23585e0579962622e550d154194
+          path: seal-pyca-infra
+          persist-credentials: false
+
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: cryptography-sdist
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
+        with:
+          platforms: ppc64le
+
+      - name: Build, repair, check and smoketest the wheel (QEMU-emulated ppc64le)
+        run: |
+          docker run --rm --platform linux/ppc64le \
+            -v "$PWD":/io -w /io \
+            -e RUSTUP_HOME=/root/.rustup \
+            -e BUILD_REQUIREMENTS_PATH \
+            -e PYVER="${{ matrix.PYTHON.VERSION }}" \
+            -e ABI_VERSION="${{ matrix.PYTHON.ABI_VERSION }}" \
+            -e PLAT="${{ matrix.MANYLINUX.NAME }}" \
+            ghcr.io/pyca/${{ matrix.MANYLINUX.CONTAINER }} \
+            bash -exc '
+              bash .github/actions/seal-openssl/install_openssl.sh seal-pyca-infra
+              mkdir tmpwheelhouse
+              if [ -n "$ABI_VERSION" ]; then
+                  PY_LIMITED_API="--config-settings=build-args=--features=pyo3/abi3-$ABI_VERSION"
+              fi
+              OPENSSL_DIR="/opt/pyca/cryptography/openssl" \
+                  OPENSSL_STATIC=1 \
+                  manylinux-entrypoint uv build --python=/opt/python/$PYVER/bin/python --wheel --require-hashes --build-constraint=$BUILD_REQUIREMENTS_PATH $PY_LIMITED_API cryptography*.tar.gz -o tmpwheelhouse/
+              auditwheel repair --plat $PLAT tmpwheelhouse/cryptography*.whl -w wheelhouse/
+              unzip wheelhouse/*.whl -d execstack.check
+              results=$(readelf -lW execstack.check/cryptography/hazmat/bindings/*.so)
+              count=$(echo "$results" | awk "/GNU_STACK.*[R ][W ]E/{n++} END{print n+0}")
+              if [ "$count" -ne 0 ]; then
+                exit 1
+              fi
+              uv venv --python=/opt/python/$PYVER/bin/python
+              uv pip install --require-hashes -r $BUILD_REQUIREMENTS_PATH
+              uv pip install cryptography --no-index -f wheelhouse/
+              echo "from cryptography.hazmat.backends.openssl.backend import backend;print(\"Loaded: \" + backend.openssl_version_text());print(\"Linked Against: \" + backend._ffi.string(backend._lib.OPENSSL_VERSION_TEXT).decode(\"ascii\"))" | uv run -
+              echo "from cryptography.hazmat.backends.openssl.backend import backend;v=backend.openssl_version_number();assert 0x30500070 <= v < 0x30600000, backend.openssl_version_text()" | uv run -
+            '
+      - run: sudo chown -R "$(id -u):$(id -g)" wheelhouse
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: "cryptography-${{ github.event.inputs.version }}-${{ matrix.MANYLINUX.NAME }}-${{ matrix.PYTHON.VERSION }}-${{ matrix.PYTHON.ABI_VERSION }}"
+          path: wheelhouse/
+          if-no-files-found: error
+
   macos:
     needs: [sdist]
     runs-on: macos-15
+    timeout-minutes: 45  # seal: cap job runtime
     strategy:
       fail-fast: false
       matrix:
@@ -214,7 +318,7 @@ jobs:
             # This will change in the future as we change the base Python we
             # build against
             _PYTHON_HOST_PLATFORM: 'macosx-10.9-universal2'
-          - VERSION: 'pypy-3.11'
+          - VERSION: 'pypy-3.11-v7.3.x'  # seal: setup-python's pypy-3.11 now resolves PyPy 8.x (pp80 ABI tag); 46.0.5 shipped pp73 wheels
             BIN_PATH: 'pypy3'
             DEPLOYMENT_TARGET: '11.0'
             _PYTHON_HOST_PLATFORM: 'macosx-11.0-arm64'
@@ -231,6 +335,7 @@ jobs:
             ${{ env.BUILD_REQUIREMENTS_PATH }}
             ${{ env.UV_REQUIREMENTS_PATH }}
             .github/config/macos-pkg-choices-freethreaded.xml
+            .github/actions/seal-openssl/
           sparse-checkout-cone-mode: false
       - name: Setup python
         run: |
@@ -251,18 +356,15 @@ jobs:
         with:
           python-version: ${{ matrix.PYTHON.VERSION }}
         if: contains(matrix.PYTHON.VERSION, 'pypy')
-      - uses: dawidd6/action-download-artifact@ac66b43f0e6a346234dd65d4d0c8fbb31cb316e5 # v11
+      # seal: pyca/infra's build-macos-openssl.yml artifact for OpenSSL 3.5.5 has expired;
+      # build the same openssl-macos-universal2 inline from the pinned pyca/infra scripts.
+      - uses: ./.github/actions/seal-openssl
         with:
-          repo: pyca/infra
-          workflow: build-macos-openssl.yml
-          branch: main
-          workflow_conclusion: success
-          name: openssl-macos-universal2
-          path: "../openssl-macos-universal2/"
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          platform: macos-universal2
+          path: "${{ github.workspace }}/../openssl-macos-universal2"
       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
         with:
-          toolchain: stable
+          toolchain: 1.93.0  # seal: stable at the 46.0.5 release (2026-02-10), same rustc as the pinned manylinux images
           # Add the x86-64 target in addition to the native arch (arm64)
           target: x86_64-apple-darwin
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
@@ -299,6 +401,10 @@ jobs:
           find .venv/lib/*/site-packages/cryptography/hazmat/bindings -name '*.so' -exec vtool -show {} \;
       - run: |
           echo "from cryptography.hazmat.backends.openssl.backend import backend;print('Loaded: ' + backend.openssl_version_text());print('Linked Against: ' + backend._ffi.string(backend._lib.OPENSSL_VERSION_TEXT).decode('ascii'))" | uv run -
+      - name: Check the wheel bundles OpenSSL 3.5.7 or later 3.5.x (seal)
+        # seal: CVE-2026-45447 (GHSA-537c-gmf6-5ccf) is fixed in OpenSSL 3.5.7
+        run: |
+          echo "from cryptography.hazmat.backends.openssl.backend import backend;v=backend.openssl_version_number();assert 0x30500070 <= v < 0x30600000, backend.openssl_version_text()" | uv run -
 
       - run: |
           echo "CRYPTOGRAPHY_WHEEL_NAME=$(basename $(ls wheelhouse/cryptography*.whl))" >> $GITHUB_ENV
@@ -310,6 +416,7 @@ jobs:
   windows:
     needs: [sdist]
     runs-on: ${{ matrix.WINDOWS.RUNNER }}
+    timeout-minutes: 45  # seal: cap job runtime
     strategy:
       fail-fast: false
       matrix:
@@ -320,11 +427,11 @@ jobs:
           - {VERSION: "3.11", "ABI_VERSION": "py38"}
           - {VERSION: "3.11", "ABI_VERSION": "py311"}
           - {VERSION: "3.14t"}
-          - {VERSION: "pypy-3.11"}
+          - {VERSION: "pypy-3.11-v7.3.x"}  # seal: setup-python's pypy-3.11 now resolves PyPy 8.x (pp80 ABI tag); 46.0.5 shipped pp73 wheels
         exclude:
           # We need to exclude the below configuration because there is no 32-bit pypy3
           - WINDOWS: {ARCH: 'x86', WINDOWS: 'win32', RUST_TRIPLE: 'i686-pc-windows-msvc'}
-            PYTHON: {VERSION: "pypy-3.11"}
+            PYTHON: {VERSION: "pypy-3.11-v7.3.x"}
     name: "${{ matrix.PYTHON.VERSION }} ${{ matrix.WINDOWS.WINDOWS }} ${{ matrix.PYTHON.ABI_VERSION }}"
     steps:
       - name: Get build-requirements.txt from repository
@@ -336,6 +443,7 @@ jobs:
           sparse-checkout: |
             ${{ env.BUILD_REQUIREMENTS_PATH }}
             ${{ env.UV_REQUIREMENTS_PATH }}
+            .github/actions/seal-openssl/
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
@@ -350,18 +458,15 @@ jobs:
           architecture: ${{ matrix.WINDOWS.ARCH }}
       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
         with:
-          toolchain: stable
+          toolchain: 1.93.0  # seal: stable at the 46.0.5 release (2026-02-10), same rustc as the pinned manylinux images
           target: ${{ matrix.WINDOWS.RUST_TRIPLE }}
 
-      - uses: dawidd6/action-download-artifact@ac66b43f0e6a346234dd65d4d0c8fbb31cb316e5 # v11
+      # seal: pyca/infra's build-windows-openssl.yml artifacts for OpenSSL 3.5.5 have expired;
+      # build the same openssl-win32/openssl-win64 inline from the pinned pyca/infra scripts.
+      - uses: ./.github/actions/seal-openssl
         with:
-          repo: pyca/infra
-          workflow: build-windows-openssl.yml
-          branch: main
-          workflow_conclusion: success
-          name: "openssl-${{ matrix.WINDOWS.WINDOWS }}"
-          path: "C:/openssl-${{ matrix.WINDOWS.WINDOWS }}/"
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          platform: ${{ matrix.WINDOWS.WINDOWS }}
+          path: "C:/openssl-${{ matrix.WINDOWS.WINDOWS }}"
       - name: Configure OpenSSL
         run: |
             echo "OPENSSL_DIR=C:/openssl-${{ matrix.WINDOWS.WINDOWS }}" >> $GITHUB_ENV
@@ -388,6 +493,11 @@ jobs:
       - name: Print the OpenSSL we built and linked against
         run: |
             echo "from cryptography.hazmat.backends.openssl.backend import backend;print('Loaded: ' + backend.openssl_version_text());print('Linked Against: ' + backend._ffi.string(backend._lib.OPENSSL_VERSION_TEXT).decode('ascii'))" | uv run -
+      - name: Check the wheel bundles OpenSSL 3.5.7 or later 3.5.x (seal)
+        # seal: CVE-2026-45447 (GHSA-537c-gmf6-5ccf) is fixed in OpenSSL 3.5.7
+        run: |
+            echo "from cryptography.hazmat.backends.openssl.backend import backend;v=backend.openssl_version_number();assert 0x30500070 <= v < 0x30600000, backend.openssl_version_text()" | uv run -
+        shell: bash
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

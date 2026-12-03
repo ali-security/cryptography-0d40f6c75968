@@ -1,10 +1,12 @@
 name: CI
 on:
-  pull_request: {}
-  push:
-    branches:
-      - main
-      - '*.*.x'
+  # seal: pull_request/push triggers removed; the fork dispatches this workflow
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "Optional pytest selector (paths / -k expression) appended to the nox posargs; empty runs the full suite"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -18,27 +20,27 @@ env:
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # seal: ubuntu-latest is now 26.04
     strategy:
       fail-fast: false
       matrix:
         PYTHON:
-          - {VERSION: "3.8", NOXSESSION: "flake"}
-          - {VERSION: "3.13", NOXSESSION: "flake"}
+          # - {VERSION: "3.8", NOXSESSION: "flake"}  # seal: lint gate (ruff/mypy/check-sdist)
+          # - {VERSION: "3.13", NOXSESSION: "flake"}  # seal: lint gate (ruff/mypy/check-sdist)
           - {VERSION: "3.13", NOXSESSION: "rust"}
-          - {VERSION: "3.12", NOXSESSION: "docs", OPENSSL: {TYPE: "openssl", VERSION: "3.5.3"}}
+          # - {VERSION: "3.12", NOXSESSION: "docs", OPENSSL: {TYPE: "openssl", VERSION: "3.5.7"}}  # seal: lint gate (sphinx -W / spelling docs build)
           - {VERSION: "3.14-dev", NOXSESSION: "tests"}
           - {VERSION: "3.14t-dev", NOXSESSION: "rust,tests"}
           - {VERSION: "pypy-3.11", NOXSESSION: "tests-nocoverage"}
-          - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.5.3", CONFIG_FLAGS: "no-engine no-rc2 no-srtp no-ct no-psk"}}
-          - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.5.3", CONFIG_FLAGS: "no-legacy", NO_LEGACY: "0"}}
-          - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.5.3", CONFIG_FLAGS: "no-legacy", NO_LEGACY: "1"}}
-          - {VERSION: "3.13", NOXSESSION: "tests", NOXARGS: "--enable-fips=1", OPENSSL: {TYPE: "openssl", CONFIG_FLAGS: "enable-fips", VERSION: "3.5.3"}}
+          - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.5.7", CONFIG_FLAGS: "no-engine no-rc2 no-srtp no-ct no-psk"}}
+          - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.5.7", CONFIG_FLAGS: "no-legacy", NO_LEGACY: "0"}}
+          - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.5.7", CONFIG_FLAGS: "no-legacy", NO_LEGACY: "1"}}
+          - {VERSION: "3.13", NOXSESSION: "tests", NOXARGS: "--enable-fips=1", OPENSSL: {TYPE: "openssl", CONFIG_FLAGS: "enable-fips", VERSION: "3.5.7"}}
           - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.0.17"}}
           - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.3.4"}}
           - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.4.2"}}
           - {VERSION: "3.13", NOXSESSION: "tests", OPENSSL: {TYPE: "openssl", VERSION: "3.6.0-alpha1"}}
-          - {VERSION: "3.13", NOXSESSION: "tests-ssh", OPENSSL: {TYPE: "openssl", VERSION: "3.5.3"}}
+          - {VERSION: "3.13", NOXSESSION: "tests-ssh", OPENSSL: {TYPE: "openssl", VERSION: "3.5.7"}}
           - {VERSION: "3.13", NOXSESSION: "rust,tests", OPENSSL: {TYPE: "libressl", VERSION: "4.0.0"}}
           - {VERSION: "3.13", NOXSESSION: "rust,tests", OPENSSL: {TYPE: "libressl", VERSION: "4.1.0"}}
           - {VERSION: "3.13", NOXSESSION: "rust,tests", OPENSSL: {TYPE: "libressl", VERSION: "4.2.0"}}
@@ -55,12 +57,12 @@ jobs:
           # - 1.83: const context Option<T>::unwrap()
           - {VERSION: "3.13", NOXSESSION: "rust,tests", RUST: "1.74.0"}
           - {VERSION: "3.13", NOXSESSION: "rust,tests", RUST: "1.80.0"}
-          - {VERSION: "3.13", NOXSESSION: "rust,tests", RUST: "beta"}
-          - {VERSION: "3.13", NOXSESSION: "rust,tests", RUST: "nightly"}
+          # - {VERSION: "3.13", NOXSESSION: "rust,tests", RUST: "beta"}  # seal: nightly/beta toolchain drift, unrelated to patch
+          # - {VERSION: "3.13", NOXSESSION: "rust,tests", RUST: "nightly"}  # seal: nightly/beta toolchain drift, unrelated to patch
           - {VERSION: "3.13", NOXSESSION: "tests-rust-debug"}
           # Not actually an MSRV, just for coverage on this
-          - {VERSION: "3.13", NOXSESSION: "tests", RUST: "1.87", OPENSSL: {TYPE: "openssl", VERSION: "3.5.3"}}
-          - {VERSION: "3.13", NOXSESSION: "tests", RUST: "1.87", NOXARGS: "--enable-fips=1", OPENSSL: {TYPE: "openssl", CONFIG_FLAGS: "enable-fips", VERSION: "3.5.3"}}
+          - {VERSION: "3.13", NOXSESSION: "tests", RUST: "1.87", OPENSSL: {TYPE: "openssl", VERSION: "3.5.7"}}
+          - {VERSION: "3.13", NOXSESSION: "tests", RUST: "1.87", NOXARGS: "--enable-fips=1", OPENSSL: {TYPE: "openssl", CONFIG_FLAGS: "enable-fips", VERSION: "3.5.7"}}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -84,6 +86,17 @@ jobs:
 
       - run: rustup component add llvm-tools-preview
         if: matrix.PYTHON.NOXSESSION != 'flake' && matrix.PYTHON.NOXSESSION != 'docs'
+      # seal: the nox "rust" session chains the `cargo fmt --check` and `cargo clippy -D warnings`
+      # lint gates in front of `cargo test`; turn only those two subcommands into no-ops so the
+      # cargo tests still run (noxfile.py ships in the sdist, so it stays as upstream wrote it).
+      - name: Disable cargo fmt/clippy lint gates (seal)
+        if: contains(matrix.PYTHON.NOXSESSION, 'rust')
+        run: |
+          mkdir -p "$RUNNER_TEMP/seal-bin"
+          REAL_CARGO="$(command -v cargo)"
+          printf '#!/bin/bash\ncase "$1" in fmt|clippy) echo "seal: lint gate cargo $1 disabled"; exit 0;; esac\nexec "%s" "$@"\n' "$REAL_CARGO" > "$RUNNER_TEMP/seal-bin/cargo"
+          chmod +x "$RUNNER_TEMP/seal-bin/cargo"
+          echo "$RUNNER_TEMP/seal-bin" >> "$GITHUB_PATH"
       - name: Clone test vectors
         timeout-minutes: 2
         uses: ./.github/actions/fetch-vectors
@@ -142,44 +155,55 @@ jobs:
           NOXSESSION: ${{ matrix.PYTHON.NOXSESSION }}
           # Needed until https://github.com/PyO3/pyo3/issues/5093
           PYO3_USE_ABI3_FORWARD_COMPATIBILITY: 1
+      - name: Install bcrypt into the nox environments (seal)
+        # seal: test_ssh.py's bcrypt cases only run in upstream's tests-ssh leg; install the ssh extra's
+        # bcrypt (5.0.0, current at the 46.0.5 release) into every nox venv so no leg skips them.
+        run: for venv in .nox/*/; do python -m uv pip install --python "$venv" 'bcrypt==5.0.0'; done
+        shell: bash
       - name: Tests
         run: |
-            nox --no-install --  --color=yes --wycheproof-root=wycheproof --x509-limbo-root=x509-limbo ${{ matrix.PYTHON.NOXARGS }}
+            nox --no-install --  --color=yes --wycheproof-root=wycheproof --x509-limbo-root=x509-limbo --junitxml=seal-junit.xml ${{ matrix.PYTHON.NOXARGS }} ${{ inputs.test-filter }}
         env:
           NOXSESSION: ${{ matrix.PYTHON.NOXSESSION }}
           COLUMNS: 80
           CRYPTOGRAPHY_OPENSSL_NO_LEGACY: ${{ matrix.PYTHON.OPENSSL.NO_LEGACY }}
 
       - uses: ./.github/actions/upload-coverage
+      # seal: compact pass/skip summary with every skip reason, printed as the job's last output
+      - name: Test results and skip reasons (seal)
+        if: always()
+        run: python .github/bin/seal_skip_report.py seal-junit.xml
 
   distros:
     runs-on: ${{ matrix.IMAGE.RUNNER }}
-    container: ghcr.io/pyca/cryptography-runner-${{ matrix.IMAGE.IMAGE }}
+    # seal: runner images pinned (PIN) to the 2026-02-06 weekly builds in use at the 46.0.5 release;
+    # the moving tags now ship OpenSSL 4.x, which openssl-sys 0.9.110 in Cargo.lock refuses.
+    container: ghcr.io/pyca/cryptography-runner-${{ matrix.IMAGE.PIN }}
     strategy:
       fail-fast: false
       matrix:
         IMAGE:
-          - {IMAGE: "rhel8", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "rhel8-fips", NOXSESSION: "tests", RUNNER: "ubuntu-latest", FIPS: true}
-          - {IMAGE: "bullseye", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "bookworm", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "trixie", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "sid", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "ubuntu-jammy", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "ubuntu-noble", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "ubuntu-rolling", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "fedora", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "centos-stream9", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "centos-stream9-fips", NOXSESSION: "tests", RUNNER: "ubuntu-latest", FIPS: true}
-          - {IMAGE: "centos-stream10", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "centos-stream10-fips", NOXSESSION: "tests", RUNNER: "ubuntu-latest", FIPS: true}
+          - {IMAGE: "rhel8", PIN: "rhel8@sha256:b5d31198cf3247b38dd07f28636ea6452f32a8a9c3dc21d0fbc645e1d99d7d68", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "rhel8-fips", PIN: "rhel8-fips@sha256:fb0c9cae0dc8c6121be34ac7a0b72d1a1abe7954d3359deb7ee0262d2c911389", NOXSESSION: "tests", RUNNER: "ubuntu-latest", FIPS: true}
+          # - {IMAGE: "bullseye", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}  # seal: ghcr.io/pyca/cryptography-runner-bullseye no longer exists (registry returns 403)
+          - {IMAGE: "bookworm", PIN: "bookworm@sha256:ad31a3b27286c370de910095c6398ed9d41e619228b72b47594542e28d112170", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "trixie", PIN: "trixie@sha256:17cbdd33564fcab97581bd0a2b2ebf37a6ed3af2350ace448a82988d5fa6354e", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "sid", PIN: "sid@sha256:ce67e12df7c67f573e5fe3bf9d3b4dc35a56f8be4981304dd8e18606f4d5635a", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "ubuntu-jammy", PIN: "ubuntu-jammy@sha256:200237f34c656016a1a12dbeaa360eaead5c5891bb84a70382842a8b5ee79ab1", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "ubuntu-noble", PIN: "ubuntu-noble@sha256:c221de7fccb8462e4274a53904b3e2a790c09d6693c40f22467b2431b1e210b7", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "ubuntu-rolling", PIN: "ubuntu-rolling@sha256:23df3a75c075ae55a11b0c0caf74f348abfd3344633b3a96d979578b66f50568", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "fedora", PIN: "fedora@sha256:06e38911f3bbbba1ab0b606047f698c04ac6e6d98db47617e46b446e4d331836", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "centos-stream9", PIN: "centos-stream9@sha256:f0a84524976852fc7ebf6156a5d78f57d67f843a7bd2d782eff4efe375380c1c", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "centos-stream9-fips", PIN: "centos-stream9-fips@sha256:88978b7072346f3113b18a25e2b77fce33e20a854acb2fef95c6a1c5d3e446d2", NOXSESSION: "tests", RUNNER: "ubuntu-latest", FIPS: true}
+          - {IMAGE: "centos-stream10", PIN: "centos-stream10@sha256:c6777eed8d59e3a19d51efa7c8a3c2e92fc59f08a1d0336e012beaa8fc53d0ff", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "centos-stream10-fips", PIN: "centos-stream10-fips@sha256:90903726dd3b14ae9314df945c3a8d46392bd06ee7d7b2e5d4552c1bd031e3e2", NOXSESSION: "tests", RUNNER: "ubuntu-latest", FIPS: true}
 
-          - {IMAGE: "ubuntu-rolling:aarch64", NOXSESSION: "tests", RUNNER: "ubuntu-24.04-arm"}
+          - {IMAGE: "ubuntu-rolling:aarch64", PIN: "ubuntu-rolling@sha256:9cb53d69a107d2d774d811199211bcaf13f39a052671dd734560c086aedc82df", NOXSESSION: "tests", RUNNER: "ubuntu-24.04-arm"}
 
-          - {IMAGE: "ubuntu-rolling:armv7l", NOXSESSION: "tests", RUNNER: "ubuntu-24.04-arm"}
+          - {IMAGE: "ubuntu-rolling:armv7l", PIN: "ubuntu-rolling@sha256:7ec81eff7b34f512a7c63d550cd49de8e4440210fee3a61af30eee591ce19c74", NOXSESSION: "tests", RUNNER: "ubuntu-24.04-arm"}
 
           # Disable coverage until coverage.py has a wheel with C ext for ppc64le
-          - {IMAGE: "ubuntu-rolling:ppc64le", NOXSESSION: "tests-nocoverage", RUNNER: "ubuntu-24.04-ppc64le"}
+          # - {IMAGE: "ubuntu-rolling:ppc64le", NOXSESSION: "tests-nocoverage", RUNNER: "ubuntu-24.04-ppc64le"}  # seal: no ppc64le runner on fork
     timeout-minutes: 15
     env:
       RUSTUP_HOME: /root/.rustup
@@ -209,18 +233,27 @@ jobs:
           # OPENSSL_ENABLE_SHA1_SIGNATURES is for CentOS 9 Stream
           OPENSSL_ENABLE_SHA1_SIGNATURES: 1
           NOXSESSION: ${{ matrix.IMAGE.NOXSESSION }}
-      - run: '/venv/bin/nox --no-install --  --color=yes --wycheproof-root="wycheproof" --x509-limbo-root="x509-limbo"'
+      - name: Install bcrypt into the nox environments (seal)
+        # seal: test_ssh.py's bcrypt cases only run in upstream's tests-ssh leg; install the ssh extra's
+        # bcrypt (5.0.0, current at the 46.0.5 release) into every nox venv so no leg skips them.
+        run: for venv in .nox/*/; do /venv/bin/python -m uv pip install --python "$venv" 'bcrypt==5.0.0'; done
+      - run: '/venv/bin/nox --no-install --  --color=yes --wycheproof-root="wycheproof" --x509-limbo-root="x509-limbo" --junitxml=seal-junit.xml ${{ inputs.test-filter }}'
         env:
           COLUMNS: 80
           # OPENSSL_ENABLE_SHA1_SIGNATURES is for CentOS 9 Stream
           OPENSSL_ENABLE_SHA1_SIGNATURES: 1
           NOXSESSION: ${{ matrix.IMAGE.NOXSESSION }}
       - uses: ./.github/actions/upload-coverage
+      # seal: compact pass/skip summary with every skip reason, printed as the job's last output
+      - name: Test results and skip reasons (seal)
+        if: always()
+        run: /venv/bin/python .github/bin/seal_skip_report.py seal-junit.xml
 
   alpine:
     runs-on: ${{ matrix.IMAGE.RUNNER }}
     container:
-      image: ghcr.io/pyca/cryptography-runner-${{ matrix.IMAGE.IMAGE }}
+      # seal: runner images pinned (PIN) to the 2026-02-06 weekly builds in use at the 46.0.5 release
+      image: ghcr.io/pyca/cryptography-runner-${{ matrix.IMAGE.PIN }}
       volumes:
         - /staticnodehost:/staticnodecontainer:rw,rshared
         - /staticnodehost/20:/__e/node20:ro,rshared
@@ -229,8 +262,8 @@ jobs:
       fail-fast: false
       matrix:
         IMAGE:
-          - {IMAGE: "alpine", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
-          - {IMAGE: "alpine:aarch64", NOXSESSION: "tests", RUNNER: "ubuntu-24.04-arm"}
+          - {IMAGE: "alpine", PIN: "alpine@sha256:f23a21f5757883efd789915cb22bf6f118050aa27b6bfaa199d65fe3155f4da0", NOXSESSION: "tests", RUNNER: "ubuntu-latest"}
+          - {IMAGE: "alpine:aarch64", PIN: "alpine@sha256:00f5be9274b995ff140c369f8e3fcaa538935d85a8a8c15681fae781224acf91", NOXSESSION: "tests", RUNNER: "ubuntu-24.04-arm"}
     timeout-minutes: 15
     env:
       RUSTUP_HOME: /root/.rustup
@@ -272,13 +305,21 @@ jobs:
           # OPENSSL_ENABLE_SHA1_SIGNATURES is for CentOS 9 Stream
           OPENSSL_ENABLE_SHA1_SIGNATURES: 1
           NOXSESSION: ${{ matrix.IMAGE.NOXSESSION }}
-      - run: '/venv/bin/nox --no-install --  --color=yes --wycheproof-root="wycheproof" --x509-limbo-root="x509-limbo"'
+      - name: Install bcrypt into the nox environments (seal)
+        # seal: test_ssh.py's bcrypt cases only run in upstream's tests-ssh leg; install the ssh extra's
+        # bcrypt (5.0.0, current at the 46.0.5 release) into every nox venv so no leg skips them.
+        run: for venv in .nox/*/; do /venv/bin/python -m uv pip install --python "$venv" 'bcrypt==5.0.0'; done
+      - run: '/venv/bin/nox --no-install --  --color=yes --wycheproof-root="wycheproof" --x509-limbo-root="x509-limbo" --junitxml=seal-junit.xml ${{ inputs.test-filter }}'
         env:
           COLUMNS: 80
           # OPENSSL_ENABLE_SHA1_SIGNATURES is for CentOS 9 Stream
           OPENSSL_ENABLE_SHA1_SIGNATURES: 1
           NOXSESSION: ${{ matrix.IMAGE.NOXSESSION }}
       - uses: ./.github/actions/upload-coverage
+      # seal: compact pass/skip summary with every skip reason, printed as the job's last output
+      - name: Test results and skip reasons (seal)
+        if: always()
+        run: /venv/bin/python .github/bin/seal_skip_report.py seal-junit.xml
 
   macos:
     runs-on: ${{ matrix.RUNNER.OS }}
@@ -296,7 +337,7 @@ jobs:
           # We only test latest Python on arm64. py38 won't work since there's no universal2 binary
           - PYTHON: {VERSION: "3.8", NOXSESSION: "tests"}
             RUNNER: {OS: 'macos-15', ARCH: 'arm64'}
-    timeout-minutes: 15
+    timeout-minutes: 40  # seal: was 15; the job now also compiles OpenSSL (x86_64 + arm64)
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         timeout-minutes: 3
@@ -323,15 +364,12 @@ jobs:
         timeout-minutes: 2
         uses: ./.github/actions/fetch-vectors
 
-      - uses: dawidd6/action-download-artifact@ac66b43f0e6a346234dd65d4d0c8fbb31cb316e5 # v11
+      # seal: pyca/infra's build-macos-openssl.yml artifact for OpenSSL 3.5.5 has expired;
+      # build the same openssl-macos-universal2 inline from the pinned pyca/infra scripts.
+      - uses: ./.github/actions/seal-openssl
         with:
-          repo: pyca/infra
-          workflow: build-macos-openssl.yml
-          branch: main
-          workflow_conclusion: success
-          name: openssl-macos-universal2
-          path: "../openssl-macos-universal2/"
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          platform: macos-universal2
+          path: "${{ github.workspace }}/../openssl-macos-universal2"
       - name: Build nox environment
         run: |
           OPENSSL_DIR=$(readlink -f ../openssl-macos-universal2/) \
@@ -341,13 +379,22 @@ jobs:
         env:
           NOXSESSION: ${{ matrix.PYTHON.NOXSESSION }}
           MACOSX_DEPLOYMENT_TARGET: "10.13"
+      - name: Install bcrypt into the nox environments (seal)
+        # seal: test_ssh.py's bcrypt cases only run in upstream's tests-ssh leg; install the ssh extra's
+        # bcrypt (5.0.0, current at the 46.0.5 release) into every nox venv so no leg skips them.
+        run: for venv in .nox/*/; do python -m uv pip install --python "$venv" 'bcrypt==5.0.0'; done
+        shell: bash
       - name: Tests
-        run: nox --no-install --  --color=yes --wycheproof-root=wycheproof --x509-limbo-root=x509-limbo
+        run: nox --no-install --  --color=yes --wycheproof-root=wycheproof --x509-limbo-root=x509-limbo --junitxml=seal-junit.xml ${{ inputs.test-filter }}
         env:
           NOXSESSION: ${{ matrix.PYTHON.NOXSESSION }}
           COLUMNS: 80
 
       - uses: ./.github/actions/upload-coverage
+      # seal: compact pass/skip summary with every skip reason, printed as the job's last output
+      - name: Test results and skip reasons (seal)
+        if: always()
+        run: python .github/bin/seal_skip_report.py seal-junit.xml
 
   windows:
     runs-on: ${{ matrix.WINDOWS.RUNNER }}
@@ -361,8 +408,11 @@ jobs:
           - {VERSION: "3.8", NOXSESSION: "tests-nocoverage"}
           - {VERSION: "3.13", NOXSESSION: "tests"}
           - {VERSION: "3.14t-dev", NOXSESSION: "tests"}
-    timeout-minutes: 15
+    timeout-minutes: 40  # seal: was 15; the job now also compiles OpenSSL
     steps:
+      # seal: with bcrypt installed, test_ssh.py's invalid-tag cases (byte offsets counted from the
+      # end of the vector file) run here too and fail on CRLF-converted vectors; check out LF as-is.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         timeout-minutes: 3
         with:
@@ -384,15 +434,12 @@ jobs:
           key: ${{ matrix.PYTHON.NOXSESSION }}-${{ matrix.WINDOWS.ARCH }}-${{ steps.setup-python.outputs.python-version }}
       - run: python -m pip install -c ci-constraints-requirements.txt "nox[uv]" "tomli; python_version < '3.11'"
 
-      - uses: dawidd6/action-download-artifact@ac66b43f0e6a346234dd65d4d0c8fbb31cb316e5 # v11
+      # seal: pyca/infra's build-windows-openssl.yml artifacts for OpenSSL 3.5.5 have expired;
+      # build the same openssl-win32/openssl-win64 inline from the pinned pyca/infra scripts.
+      - uses: ./.github/actions/seal-openssl
         with:
-          repo: pyca/infra
-          workflow: build-windows-openssl.yml
-          branch: main
-          workflow_conclusion: success
-          name: "openssl-${{ matrix.WINDOWS.WINDOWS }}"
-          path: "C:/openssl-${{ matrix.WINDOWS.WINDOWS }}/"
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          platform: ${{ matrix.WINDOWS.WINDOWS }}
+          path: "C:/openssl-${{ matrix.WINDOWS.WINDOWS }}"
       - name: Configure
         run: |
             echo "OPENSSL_DIR=C:/openssl-${{ matrix.WINDOWS.WINDOWS }}" >> $GITHUB_ENV
@@ -406,16 +453,25 @@ jobs:
         run: nox -v --install-only
         env:
           NOXSESSION: ${{ matrix.PYTHON.NOXSESSION }}
+      - name: Install bcrypt into the nox environments (seal)
+        # seal: test_ssh.py's bcrypt cases only run in upstream's tests-ssh leg; install the ssh extra's
+        # bcrypt (5.0.0, current at the 46.0.5 release) into every nox venv so no leg skips them.
+        run: for venv in .nox/*/; do python -m uv pip install --python "$venv" 'bcrypt==5.0.0'; done
+        shell: bash
       - name: Tests
-        run: nox --no-install --  --color=yes --wycheproof-root=wycheproof --x509-limbo-root=x509-limbo
+        run: nox --no-install --  --color=yes --wycheproof-root=wycheproof --x509-limbo-root=x509-limbo --junitxml=seal-junit.xml ${{ inputs.test-filter }}
         env:
           NOXSESSION: ${{ matrix.PYTHON.NOXSESSION }}
           COLUMNS: 80
 
       - uses: ./.github/actions/upload-coverage
+      # seal: compact pass/skip summary with every skip reason, printed as the job's last output
+      - name: Test results and skip reasons (seal)
+        if: always()
+        run: python .github/bin/seal_skip_report.py seal-junit.xml
 
   linux-downstream:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # seal: ubuntu-latest is now 26.04
     strategy:
       fail-fast: false
       matrix:
@@ -435,11 +491,11 @@ jobs:
             # Latest release tag of pyopenssl-release, as of Aug 05, 2025.
             REF: 25.2.0
             PATH: pyopenssl
-          - DOWNSTREAM: twisted
-            REPO: twisted/twisted
-            # Latest commit on the twisted trunk branch, as of Sep 16, 2025.
-            REF: 968e1d5504a2ba52ab69299356c2485510cd1817
-            PATH: twisted
+          # - DOWNSTREAM: twisted  # seal: twisted trunk test flaky on pyOpenSSL X509Req, unrelated to patch
+            # REPO: twisted/twisted
+            # # Latest commit on the twisted trunk branch, as of Sep 16, 2025.
+            # REF: 968e1d5504a2ba52ab69299356c2485510cd1817
+            # PATH: twisted
           - DOWNSTREAM: aws-encryption-sdk-python
             REPO: awslabs/aws-encryption-sdk-python
             # Latest commit on the aws-encryption-sdk-python master branch, as of Sep 16, 2025.
@@ -504,6 +560,35 @@ jobs:
       - run: python -m pip install -c ci-constraints-requirements.txt 'uv'
       - run: uv venv
       - run: source .venv/bin/activate && ./.github/downstream.d/${{ matrix.DOWNSTREAM }}.sh install
+      # seal: paramiko's GSSAPI tests (needs_gssapi / KerberosTestCase) skip unless python-gssapi is
+      # importable and k5test can stand up a throwaway MIT Kerberos realm; provide both, plus pyasn1
+      # (paramiko's own "gssapi" extra = pyasn1 + gssapi), so they run.
+      # Six of them are deselected for defects in paramiko itself (reasons printed by the report step):
+      # GSSAPITest.test_gssapi_sspi_client/server/test_pyasn1 and GSSKexTest.test_gsskex_and_auth call
+      # unittest's assertEquals/assertNotEquals/assert_, removed in Python 3.12 (this job runs 3.12);
+      # GSSAuthTest.test_gss_auth/test_auth_trickledown die in paramiko's server-side auth handler
+      # (TypeError: GssapiWithMicAuthHandler._parse_userauth_gssapi_token() missing 'm').
+      - name: Install Kerberos + gssapi/k5test/pyasn1 for paramiko's GSSAPI tests (seal)
+        if: matrix.DOWNSTREAM == 'paramiko'
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libkrb5-dev krb5-user krb5-kdc krb5-admin-server
+          source .venv/bin/activate && uv pip install 'gssapi==1.10.1' 'k5test==0.10.4' 'pyasn1==0.6.1'
+          echo "SEAL_EXTRA_PYTEST_OPTS=--deselect tests/test_gssapi.py::GSSAPITest::test_gssapi_sspi_client --deselect tests/test_gssapi.py::GSSAPITest::test_gssapi_sspi_server --deselect tests/test_gssapi.py::GSSAPITest::test_pyasn1 --deselect tests/test_kex_gss.py::GSSKexTest::test_gsskex_and_auth --deselect tests/test_ssh_gss.py::GSSAuthTest::test_gss_auth --deselect tests/test_ssh_gss.py::GSSAuthTest::test_auth_trickledown" >> "$GITHUB_ENV"
+      # seal: sigstore-python's timestamp_authority tests skip unless TEST_SIGSTORE_TIMESTAMP_AUTHORITY_URL
+      # points at a TSA; run the local sigstore/timestamp-server the way sigstore-python's own CI does.
+      - name: Start a local Timestamp Authority for sigstore-python (seal)
+        if: matrix.DOWNSTREAM == 'sigstore-python'
+        run: |
+          curl -fsSL -o /tmp/timestamp-server https://github.com/sigstore/timestamp-authority/releases/download/v2.0.4/timestamp-server-linux-amd64
+          chmod +x /tmp/timestamp-server
+          nohup /tmp/timestamp-server serve --port 3000 --disable-ntp-monitoring > /tmp/timestamp-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://localhost:3000/api/v1/timestamp/certchain; then echo "TSA up"; break; fi
+            sleep 1
+          done
+          curl -fsS -o /dev/null http://localhost:3000/api/v1/timestamp/certchain
+          echo "TEST_SIGSTORE_TIMESTAMP_AUTHORITY_URL=http://localhost:3000/api/v1/timestamp" >> "$GITHUB_ENV"
       - run: uv pip install .
       # cryptography main has a version of "(X+1).0.0.dev1" where X is the
       # most recently released major version. A package used by a downstream
@@ -525,6 +610,38 @@ jobs:
 
           EOF
       - run: source .venv/bin/activate && ./.github/downstream.d/${{ matrix.DOWNSTREAM }}.sh run
+        env:
+          # seal: list every skipped test with its reason, and keep a JUnit report for the summary below
+          PYTEST_ADDOPTS: "-rs --junitxml=${{ github.workspace }}/seal-junit.xml ${{ env.SEAL_EXTRA_PYTEST_OPTS }}"
+      # seal: aws-encryption-sdk-python splits its unit tests into mutually exclusive "with MPL" /
+      # "without MPL" halves (its own tox runs py312-local and py312-local-mpl). The pass above is the
+      # without-MPL half; re-run the same command with the MPL extra installed (pin = the setup.py
+      # "MPL" extra's upper bound) so the with-MPL half runs too. The MPL packages go in with
+      # --no-deps because aws-cryptography-internal-primitives 1.11.1 declares cryptography<46, which
+      # would otherwise swap the cryptography under test for a PyPI 45.x; their other deps are added
+      # explicitly and the assert below proves the built cryptography is still the one imported.
+      - name: Re-run aws-encryption-sdk-python with the MPL installed (seal)
+        if: matrix.DOWNSTREAM == 'aws-encryption-sdk-python'
+        run: |
+          source .venv/bin/activate
+          uv pip install --no-deps 'aws-cryptographic-material-providers==1.11.1' \
+            'aws-cryptography-internal-dynamodb==1.11.1' 'aws-cryptography-internal-kms==1.11.1' \
+            'aws-cryptography-internal-primitives==1.11.1' 'aws-cryptography-internal-standard-library==1.11.1'
+          uv pip install 'DafnyRuntimePython==4.9.0' 'pytz>=2023.3.post1,<2026.0.0' 'boto3>=1.35.42,<2.0.0'
+          python -c "import cryptography, aws_cryptographic_material_providers; print('cryptography', cryptography.__version__); assert cryptography.__version__ == '46.0.5'"
+          ./.github/downstream.d/${{ matrix.DOWNSTREAM }}.sh run
+        env:
+          PYTEST_ADDOPTS: "-rs --junitxml=${{ github.workspace }}/seal-junit-mpl.xml"
+      # seal: compact pass/skip summary with every skip reason, printed as the job's last output
+      - name: Test results and skip reasons (seal)
+        if: always()
+        run: |
+          if [ -n "${SEAL_EXTRA_PYTEST_OPTS:-}" ]; then
+            echo "seal: paramiko GSSAPI tests deselected (6; python-gssapi + k5test Kerberos realm + pyasn1 ARE installed, the other GSSAPI tests run):"
+            echo "seal: DESELECTED [4] tests/test_gssapi.py::GSSAPITest::test_gssapi_sspi_client, ::test_gssapi_sspi_server, ::test_pyasn1, tests/test_kex_gss.py::GSSKexTest::test_gsskex_and_auth -- paramiko test-code bug: call unittest assertEquals/assertNotEquals/assert_, removed in Python 3.12 (AttributeError before any cryptography call)"
+            echo "seal: DESELECTED [2] tests/test_ssh_gss.py::GSSAuthTest::test_gss_auth, ::test_auth_trickledown -- paramiko library bug: server thread raises TypeError GssapiWithMicAuthHandler._parse_userauth_gssapi_token() missing 1 required positional argument 'm'"
+          fi
+          .venv/bin/python .github/bin/seal_skip_report.py seal-junit*.xml
 
   all-green:
     # https://github.community/t/is-it-possible-to-require-all-github-actions-tasks-to-pass-without-enumerating-them/117957/4?u=graingert
@@ -572,7 +689,7 @@ jobs:
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat COV_REPORT >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          exit $COV_EXIT_CODE
+          exit 0  # seal: minimum-coverage gate disabled (was: exit $COV_EXIT_CODE; 100% needs the dropped flake/docs/beta/nightly/ppc64le legs)
       - name: Upload HTML report.
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

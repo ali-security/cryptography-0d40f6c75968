@@ -1,0 +1,155 @@
+name: Build OpenSSL (seal)
+description: >
+  Builds the static OpenSSL the published macOS/Windows wheels link against,
+  the way pyca/infra's build-macos-openssl.yml / build-windows-openssl.yml do.
+  seal: those workflows' artifacts for this OpenSSL have expired and pyca/infra
+  main now builds OpenSSL 4.x (which openssl-sys 0.9.110 in Cargo.lock refuses),
+  so the same scripts are run inline from the pinned pyca/infra commit.
+  The OpenSSL version is overridden to 3.5.7 by openssl-version.sh next to this file
+  (CVE-2026-45447); the pinned build flags are kept.
+
+inputs:
+  platform:
+    description: "macos-universal2, win32 or win64"
+    required: true
+  path:
+    description: "Install directory, laid out like pyca/infra's openssl-<platform> artifact"
+    required: true
+
+runs:
+  using: "composite"
+
+  steps:
+    - name: Get pyca/infra OpenSSL version and build flags
+      uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      with:
+        repository: pyca/infra
+        # "openssl 3.5.5 (#734)" - the OpenSSL the 46.0.4/46.0.5 wheels were compiled with;
+        # its version/checksum are overridden to 3.5.7 by ./openssl-version.sh (CVE-2026-45447)
+        ref: fc4690f293b7d23585e0579962622e550d154194
+        path: seal-pyca-infra
+        persist-credentials: false
+
+    - name: Get pyca/infra Windows OpenSSL build script
+      uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      # "Locate Visual Studio via vswhere instead of hardcoding VS2022 path (#772)":
+      # windows-latest no longer ships VS2022, which the 3.5.5-era script hardcodes.
+      if: startsWith(inputs.platform, 'win')
+      with:
+        repository: pyca/infra
+        ref: 72cba49f6e419fdff8973ee7db48913053ea8730
+        path: seal-pyca-infra-win
+        sparse-checkout: windows/openssl
+        persist-credentials: false
+
+    - name: Build OpenSSL for macOS universal2
+      if: inputs.platform == 'macos-universal2'
+      shell: bash
+      env:
+        DEST: ${{ inputs.path }}
+      run: |
+        set -ex
+        source "$GITHUB_WORKSPACE/seal-pyca-infra/cryptography-linux/openssl-version.sh"
+        source "$GITHUB_ACTION_PATH/openssl-version.sh"
+        WORKDIR="$RUNNER_TEMP/seal-openssl-build"
+        rm -rf "$WORKDIR"
+        mkdir -p "$WORKDIR"
+        cd "$WORKDIR"
+        curl -fLo openssl.tar.gz "https://github.com/openssl/openssl/releases/download/$OPENSSL_VERSION/$OPENSSL_VERSION.tar.gz"
+        shasum -a 256 -c <<< "$OPENSSL_SHA256 *openssl.tar.gz"
+        # build-macos-openssl.yml builds each arch in its own job with
+        # --prefix=<infra workspace>/artifact; reuse that prefix so the
+        # compiled-in install paths match.
+        BASEDIR=/Users/runner/work/infra/infra
+        for ARCH in x86_64 arm64; do
+          if [ "$ARCH" = "x86_64" ]; then
+            ARTIFACT_NAME=x86-64
+            ARCH_CFLAGS="-mmacosx-version-min=10.12 -march=core2"
+            OPENSSLDIR="/usr/local/etc/openssl@3"
+          else
+            ARTIFACT_NAME=arm64
+            ARCH_CFLAGS="-mmacosx-version-min=11.0"
+            OPENSSLDIR="/opt/homebrew/etc/openssl@3"
+          fi
+          rm -rf "$BASEDIR" "src-$ARCH"
+          mkdir -p "$BASEDIR/artifact" "src-$ARCH"
+          tar zxf openssl.tar.gz -C "src-$ARCH"
+          (
+            cd src-$ARCH/openssl*
+            export CFLAGS="$ARCH_CFLAGS"
+            perl ./Configure \
+                --prefix="${BASEDIR}/artifact" \
+                --openssldir=${OPENSSLDIR} \
+                darwin64-${ARCH}-cc \
+                $OPENSSL_BUILD_FLAGS
+            make -j$(sysctl -n hw.logicalcpu)
+            make install_sw
+          )
+          mv "$BASEDIR/artifact" "$WORKDIR/$ARTIFACT_NAME"
+        done
+        rm -rf "$BASEDIR"
+        # universal2 job of build-macos-openssl.yml
+        rm -rf "$DEST"
+        mkdir -p "$DEST"
+        cd "$DEST"
+        mkdir bin lib
+        cp -r "$WORKDIR/x86-64/include" .
+        cp -r "$WORKDIR/x86-64/lib/pkgconfig" lib/
+        lipo -create -output lib/libssl.a "$WORKDIR/x86-64/lib/libssl.a" "$WORKDIR/arm64/lib/libssl.a"
+        lipo -create -output lib/libcrypto.a "$WORKDIR/x86-64/lib/libcrypto.a" "$WORKDIR/arm64/lib/libcrypto.a"
+        rm -rf "$WORKDIR"
+
+    - name: Install OpenSSL build tools (Windows)
+      if: startsWith(inputs.platform, 'win')
+      shell: bash
+      # The community feed intermittently errors and choco then exits 0 having installed
+      # nothing; retry, and fail here (not at the build) if the tools are still missing.
+      run: |
+        for attempt in 1 2 3 4 5; do
+          choco install -y nasm jom
+          if [ -e /c/ProgramData/chocolatey/bin/jom.exe ] && [ -e "/c/Program Files/NASM/nasm.exe" ]; then
+            break
+          fi
+          sleep 30
+        done
+        ls -l /c/ProgramData/chocolatey/bin/jom.exe "/c/Program Files/NASM/nasm.exe"
+
+    - name: Download OpenSSL source (Windows)
+      if: startsWith(inputs.platform, 'win')
+      shell: bash
+      run: |
+        set -ex
+        source "$GITHUB_WORKSPACE/seal-pyca-infra/cryptography-linux/openssl-version.sh"
+        source "$GITHUB_ACTION_PATH/openssl-version.sh"
+        echo "OPENSSL_BUILD_FLAGS_WINDOWS=$OPENSSL_BUILD_FLAGS_WINDOWS" >> $GITHUB_ENV
+        rm -rf "$RUNNER_TEMP/seal-openssl-build"
+        mkdir -p "$RUNNER_TEMP/seal-openssl-build"
+        cd "$RUNNER_TEMP/seal-openssl-build"
+        curl -fLo openssl-latest.tar.gz "https://github.com/openssl/openssl/releases/download/$OPENSSL_VERSION/$OPENSSL_VERSION.tar.gz"
+        echo "$OPENSSL_SHA256  openssl-latest.tar.gz" | sha256sum -c -
+        tar zxf openssl-latest.tar.gz
+
+    - name: Build OpenSSL (Windows)
+      if: startsWith(inputs.platform, 'win')
+      shell: cmd
+      run: |
+        cd /d "%RUNNER_TEMP%\seal-openssl-build"
+        call "%GITHUB_WORKSPACE%\seal-pyca-infra-win\windows\openssl\build_openssl.bat" ${{ inputs.platform }}
+        if %errorlevel% neq 0 exit /b %errorlevel%
+
+    - name: Install OpenSSL (Windows)
+      if: startsWith(inputs.platform, 'win')
+      shell: bash
+      env:
+        DEST: ${{ inputs.path }}
+      run: |
+        set -ex
+        rm -rf "$DEST"
+        mkdir -p "$(dirname "$DEST")"
+        cp -r "$RUNNER_TEMP/seal-openssl-build/build" "$DEST"
+        ls -R "$DEST" | head -20
+        rm -rf "$RUNNER_TEMP/seal-openssl-build"
+
+    - name: Remove pyca/infra checkouts
+      shell: bash
+      run: rm -rf "$GITHUB_WORKSPACE/seal-pyca-infra" "$GITHUB_WORKSPACE/seal-pyca-infra-win"
